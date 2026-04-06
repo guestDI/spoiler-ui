@@ -1,0 +1,52 @@
+{
+  "name": "spoiler-ui",
+  "version": "1.0.0",
+  "description": "Lightweight spoiler/content-reveal UI element — like Threads & Discord. Vanilla JS + optional React wrapper.",
+  "keywords": ["spoiler", "ui", "reveal", "blur", "discord", "threads", "component"],
+  "author": "",
+  "license": "MIT",
+  "type": "module",
+  "main": "./spoiler.js",
+  "module": "./spoiler.js",
+  "exports": {
+    ".": {
+      "import": "./spoiler.js",
+      "types": "./spoiler.d.ts"
+    },
+    "./react": {
+      "import": "./react.jsx",
+      "types": "./react.d.ts"
+    },
+    "./style": "./spoiler.css"
+  },
+  "files": [
+    "spoiler.js",
+    "spoiler.d.ts",
+    "react.jsx",
+    "react.d.ts",
+    "spoiler.css",
+    "README.md"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
+  "peerDependencies": {
+    "react": ">=17.0.0",
+    "react-dom": ">=17.0.0"
+  },
+  "peerDependenciesMeta": {
+    "react": { "optional": true },
+    "react-dom": { "optional": true }
+  },
+  "devDependencies": {
+    "vite": "^5.0.0"
+  },
+  "scripts": {
+    "dev": "vite demo",
+    "build": "vite build"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/your-username/spoiler-ui"
+  }
+}
