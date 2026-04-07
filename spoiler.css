@@ -3,12 +3,14 @@
 .spoiler-ui {
   --spoiler-blur: 6px;
   --spoiler-duration: 300ms;
-  --spoiler-bg: rgba(0, 0, 0, 0.15);
+  --spoiler-bg: rgba(0, 0, 0, 0.05);
   --spoiler-pill-bg: rgba(0, 0, 0, 0.72);
-  --spoiler-pill-color: #fff;
+  --spoiler-pill-color: #000;
   --spoiler-pill-font: inherit;
   --spoiler-radius: 4px;
   --spoiler-error-bg: #c0392b;
+  --spoiler-shimmer-color: rgba(255, 255, 255, 0.5);
+  --spoiler-shimmer-duration: 2.4s;
 
   position: relative;
   display: inline;
@@ -28,13 +30,16 @@
   pointer-events: none;
 }
 
-/* Prevent collapse when no placeholder content is given (src-only mode) */
-.spoiler-ui[data-state='idle'] .spoiler-ui__inner:empty,
-.spoiler-ui[data-state='loading'] .spoiler-ui__inner:empty,
-.spoiler-ui[data-state='error'] .spoiler-ui__inner:empty {
+/*
+ * No-placeholder mode (encoded or src-only).
+ * Switch root to inline-block so it forms a proper rectangular containing block
+ * for the absolutely-positioned overlay. The &nbsp; inside __inner provides height;
+ * min-width ensures the pill label fits.
+ */
+.spoiler-ui[data-empty] {
   display: inline-block;
-  min-width: 4em;
-  min-height: 1em;
+  min-width: 5em;
+  vertical-align: baseline;
 }
 
 /* ── Overlay ── */
@@ -45,9 +50,24 @@
   align-items: center;
   justify-content: center;
   border-radius: var(--spoiler-radius);
-  background: var(--spoiler-bg);
+  background:
+    linear-gradient(
+      105deg,
+      transparent 30%,
+      var(--spoiler-shimmer-color) 50%,
+      transparent 70%
+    )
+    -200% 0 / 200% 100% no-repeat,
+    var(--spoiler-bg);
+  animation: spoiler-shimmer var(--spoiler-shimmer-duration) ease-in-out infinite;
   transition: opacity var(--spoiler-duration) ease;
   outline: none;
+}
+
+@keyframes spoiler-shimmer {
+  0%   { background-position: -200% 0, 0 0; }
+  60%  { background-position:  200% 0, 0 0; }
+  100% { background-position:  200% 0, 0 0; }
 }
 
 .spoiler-ui__overlay:focus-visible {
@@ -78,8 +98,18 @@
   font-size: 0.9em;
 }
 
+/* Hidden icon — set via icon={false} prop or data-no-icon attribute */
+.spoiler-ui[data-no-icon] .spoiler-ui__pill::before {
+  display: none;
+}
+
 .spoiler-ui:hover .spoiler-ui__pill {
   transform: scale(1.06);
+}
+
+/* ── No-pill mode ── */
+.spoiler-ui[data-no-pill] .spoiler-ui__pill {
+  display: none;
 }
 
 /* ── Loading state ── */
@@ -101,7 +131,6 @@
   border-top-color: transparent;
   border-radius: 50%;
   animation: spoiler-spin 0.6s linear infinite;
-  vertical-align: middle;
   flex-shrink: 0;
 }
 
@@ -141,15 +170,20 @@
   pointer-events: none;
 }
 
-/* ── Dark-mode override ── */
-@media (prefers-color-scheme: dark) {
-  .spoiler-ui {
-    --spoiler-bg: rgba(255, 255, 255, 0.08);
-    --spoiler-pill-bg: rgba(255, 255, 255, 0.18);
-    --spoiler-pill-color: #fff;
-    --spoiler-error-bg: #e74c3c;
-  }
-}
+/*
+ * ── Dark-mode ──
+ * No automatic dark-mode overrides are applied by the library.
+ * Override the CSS variables in your own stylesheet to handle dark mode:
+ *
+ *   @media (prefers-color-scheme: dark) {
+ *     .spoiler-ui {
+ *       --spoiler-bg: rgba(255, 255, 255, 0.08);
+ *       --spoiler-pill-bg: rgba(255, 255, 255, 0.18);
+ *       --spoiler-pill-color: #fff;
+ *       --spoiler-error-bg: #e74c3c;
+ *     }
+ *   }
+ */
 
 /* ── Reduced motion ── */
 @media (prefers-reduced-motion: reduce) {
@@ -157,6 +191,7 @@
   .spoiler-ui__overlay,
   .spoiler-ui__pill {
     transition: none;
+    animation: none;
   }
 
   /* Replace spin with pulse for loading indicator */

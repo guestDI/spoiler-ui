@@ -30,6 +30,15 @@ export interface SpoilerProps {
    */
   encoded?: boolean;
   /**
+   * Override the pill icon shown before the label.
+   * - `string` — replaces the default 👁 with the given character/emoji
+   * - `false` or `null` — hides the icon entirely
+   * - `undefined` (default) — uses the CSS `--spoiler-icon` variable (👁)
+   */
+  icon?: string | false | null;
+  /** Hide the pill label button. The overlay and shimmer still show; click still reveals. Default: `true` */
+  showPill?: boolean;
+  /**
    * Callback fired after a successful reveal.
    * - Fetch mode: receives the fetched content string.
    * - Encoded mode: receives the decoded content string.

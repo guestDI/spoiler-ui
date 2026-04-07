@@ -1,8 +1,10 @@
 # spoiler-ui
 
-A lightweight, zero-dependency spoiler / content-reveal UI element — like the one in **Threads**, **Discord**, and **Telegram**.
+A lightweight, zero-dependency spoiler / content-reveal element — like **Threads**, **Discord**, and **Telegram**.
 
-Blurs hidden text behind a pill overlay. Click (or press Enter/Space) to reveal.
+Blurs hidden content behind a pill overlay. Click (or press Enter / Space) to reveal with a smooth transition.
+
+**MIT license · zero dependencies · Vanilla JS + optional React wrapper · TypeScript types included**
 
 ---
 
@@ -14,34 +16,297 @@ npm install spoiler-ui
 
 ---
 
-## Usage
+## Three modes
 
-### 1 — Vanilla JS
+| Mode | Content in DOM before reveal? | Requires server? |
+|------|-------------------------------|-----------------|
+| [UI only](#mode-1--ui-only) | Yes, blurred | No |
+| [UI + encoding](#mode-3--ui--encoding) | Yes, as Base64 | No |
+| [UI + backend](#mode-2--ui--backend) | No | Yes |
+
+---
+
+## Mode 1 — UI only
+
+The simplest mode. Content is blurred in the DOM; revealing is purely client-side. A determined user can find the text in DevTools, but it stops casual glances.
+
+### Vanilla JS
 
 ```js
 import { createSpoiler, initSpoilers } from 'spoiler-ui';
 import 'spoiler-ui/style';
 
 // Programmatic
-const spoiler = createSpoiler('Jon Snow dies at the end.', { label: 'Spoiler' });
-document.body.appendChild(spoiler);
+const spoiler = createSpoiler('Snape kills Dumbledore.', {
+  label: 'Book spoiler',
+});
+document.querySelector('p').appendChild(spoiler);
 
-// Auto-init from HTML attributes
-// <span data-spoiler="Spoiler">Snape kills Dumbledore.</span>
-initSpoilers();
+// Custom label, button-only reveal
+const strictSpoiler = createSpoiler('He was dead the whole time.', {
+  label: 'Major spoiler',
+  revealOnClick: false,   // only the pill button reveals, not the whole element
+  blurAmount: 10,
+  animationDuration: 500,
+  onReveal: (text) => console.log('Revealed:', text),
+});
+document.body.appendChild(strictSpoiler);
 ```
 
-### 2 — React
+**Auto-init from HTML attributes** — no JS needed per element:
+
+```html
+<script type="module">
+  import { initSpoilers } from 'spoiler-ui';
+  import 'spoiler-ui/style';
+  initSpoilers();
+</script>
+
+<!-- Basic -->
+<span data-spoiler>Jon Snow is resurrected.</span>
+
+<!-- Custom label and blur -->
+<span data-spoiler="Huge spoiler" data-spoiler-blur="10">
+  The planet explodes at the end.
+</span>
+
+<!-- Custom animation duration -->
+<span data-spoiler="Spoiler" data-spoiler-duration="600">
+  The twist is revealed in chapter 12.
+</span>
+```
+
+### React
 
 ```jsx
 import { Spoiler } from 'spoiler-ui/react';
 import 'spoiler-ui/style';
 
-export default function Post() {
+export default function ReviewPost() {
   return (
     <p>
-      The killer was{' '}
-      <Spoiler label="Spoiler">the butler all along</Spoiler>.
+      The film was stunning, but I did not expect{' '}
+      <Spoiler label="ending spoiler">
+        the hero to sacrifice herself in the final act
+      </Spoiler>
+      .
+    </p>
+  );
+}
+```
+
+With all options:
+
+```jsx
+<Spoiler
+  label="Major spoiler"
+  blurAmount={10}
+  revealOnClick={false}
+  animationDuration={500}
+  onReveal={(text) => analytics.track('spoiler_revealed')}
+>
+  The murderer was the detective all along.
+</Spoiler>
+```
+
+---
+
+## Mode 2 — UI + backend
+
+The text is **never sent to the browser** until the user clicks reveal. On click, the component fetches the content from your server, shows a loading indicator, then reveals. A user inspecting DevTools before clicking will find nothing.
+
+On network failure, the pill shows "Failed — retry?" and re-clicking retries the fetch automatically.
+
+### Vanilla JS
+
+```js
+import { createSpoiler } from 'spoiler-ui';
+import 'spoiler-ui/style';
+
+const spoiler = createSpoiler(null, {
+  src: '/api/spoilers/42',
+  label: 'Spoiler',
+  onReveal: (text) => console.log('Fetched and revealed:', text),
+});
+document.querySelector('.post').appendChild(spoiler);
+```
+
+With authentication headers:
+
+```js
+const spoiler = createSpoiler(null, {
+  src: '/api/spoilers/42',
+  fetchOptions: {
+    headers: { Authorization: `Bearer ${token}` },
+    credentials: 'include',
+  },
+  onReveal: (text) => markAsRead(42),
+});
+```
+
+With an optional blurred placeholder shown while loading:
+
+```js
+// 'Loading content…' is shown blurred until the fetch completes,
+// then replaced with the real server response.
+const spoiler = createSpoiler('Loading content\u2026', {
+  src: '/api/spoilers/42',
+});
+```
+
+**HTML attributes:**
+
+```html
+<span
+  data-spoiler="Spoiler"
+  data-spoiler-src="/api/spoilers/42"
+>
+</span>
+
+<!-- Server returns HTML markup -->
+<span
+  data-spoiler="Spoiler"
+  data-spoiler-src="/api/spoilers/43"
+  data-spoiler-response-type="html"
+>
+</span>
+```
+
+> **Note on `responseType: 'html'`:** The server response is injected via `innerHTML`. You are responsible for sanitising HTML before serving it. Use `responseType: 'text'` (the default) whenever the content is plain text.
+
+### React
+
+```jsx
+import { Spoiler } from 'spoiler-ui/react';
+import 'spoiler-ui/style';
+
+export default function Post({ spoilerId }) {
+  return (
+    <p>
+      The twist is{' '}
+      <Spoiler
+        src={`/api/spoilers/${spoilerId}`}
+        label="Spoiler"
+        onReveal={(text) => console.log('Revealed:', text)}
+      />
+      .
+    </p>
+  );
+}
+```
+
+With auth and HTML response:
+
+```jsx
+<Spoiler
+  src="/api/spoilers/99"
+  fetchOptions={{ headers: { Authorization: `Bearer ${token}` } }}
+  responseType="html"
+  onReveal={(html) => markSpoilerSeen(99)}
+/>
+```
+
+**State behaviour:**
+
+| State | Pill shows | Cursor |
+|-------|-----------|--------|
+| Idle | label + 👁 | pointer |
+| Loading | "Loading…" + spinner | wait |
+| Error | "Failed — retry?" + ⚠ | pointer |
+| Revealed | *(overlay removed)* | auto |
+
+---
+
+## Mode 3 — UI + encoding
+
+The content is Base64-encoded and stored in a `data-` attribute. The plaintext **never appears in the DOM** — it is decoded in memory only when the user clicks reveal, then injected and displayed. A DevTools inspection before clicking shows only the encoded payload, not readable text.
+
+> **Security note:** Base64 is obscurity, not encryption. Anyone who spots the encoded attribute can decode it in seconds with `atob()`. This is meaningfully better than plaintext for casual spoiler protection, but not suitable for genuinely sensitive data. Use [Mode 2](#mode-2--ui--backend) if the content must stay secret.
+
+### Prepare the payload
+
+Use the bundled `encodeBase64` utility anywhere that runs JS — a build script, a server, or the browser console:
+
+```js
+import { encodeBase64 } from 'spoiler-ui';
+
+const payload = encodeBase64('Darth Vader is Luke\'s father.');
+// → 'RGFydGggVmFkZXIgaXMgTHVrZSdzIGZhdGhlci4='
+
+// Full Unicode support — emoji and non-Latin scripts work fine
+encodeBase64('王子 is the killer 🗡️');
+```
+
+### Vanilla JS
+
+```js
+import { createSpoiler, encodeBase64 } from 'spoiler-ui';
+import 'spoiler-ui/style';
+
+const payload = encodeBase64('The real treasure was the friends we made along the way.');
+
+const spoiler = createSpoiler(payload, {
+  encoded: true,
+  label: 'Spoiler',
+  onReveal: (text) => console.log('Decoded and revealed:', text),
+});
+document.body.appendChild(spoiler);
+```
+
+**What DevTools shows** (vanilla JS — React produces the same structure but as a React-managed DOM):
+
+```html
+<!-- Before reveal — only the encoded payload is in the DOM -->
+<span class="spoiler-ui" data-state="idle" data-revealed="false"
+      data-spoiler-payload="VGhlIHJlYWwgdHJlYXN1cmUgd2FzIHRoZSBmcmllbmRzIHdlIG1hZGUgYWxvbmcgdGhlIHdheS4=">
+  <span class="spoiler-ui__inner"></span>
+  <span class="spoiler-ui__overlay" role="button" tabindex="0" aria-label="Reveal Spoiler">
+    <span class="spoiler-ui__pill">Spoiler</span>
+  </span>
+</span>
+
+<!-- After reveal — payload attribute removed, plaintext injected -->
+<span class="spoiler-ui" data-state="revealed" data-revealed="true">
+  <span class="spoiler-ui__inner">The real treasure was the friends we made along the way.</span>
+</span>
+```
+
+**HTML attributes:**
+
+Encode your content and embed it in `data-spoiler-encoded`:
+
+```html
+<span
+  data-spoiler="Spoiler"
+  data-spoiler-encoded="VGhlIHJlYWwgdHJlYXN1cmUgd2FzIHRoZSBmcmllbmRzIHdlIG1hZGUgYWxvbmcgdGhlIHdheS4="
+>
+</span>
+```
+
+```js
+import { initSpoilers } from 'spoiler-ui';
+initSpoilers();
+```
+
+### React
+
+Pass the Base64 string as `children` and set `encoded`:
+
+```jsx
+import { Spoiler } from 'spoiler-ui/react';
+import 'spoiler-ui/style';
+
+// Payload prepared at build time or server-side
+const PAYLOAD = 'RGFydGggVmFkZXIgaXMgTHVrZSdzIGZhdGhlci4=';
+
+export default function FilmReview() {
+  return (
+    <p>
+      The most iconic twist in cinema history:{' '}
+      <Spoiler encoded onReveal={(text) => console.log(text)}>
+        {PAYLOAD}
+      </Spoiler>
+      .
     </p>
   );
 }
@@ -49,59 +314,150 @@ export default function Post() {
 
 ---
 
-## API
+## API reference
 
 ### `createSpoiler(content, options?)`
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `content` | `string \| HTMLElement` | Content to hide |
-| `options.label` | `string` | Overlay pill text. Default: `"Spoiler"` |
+```js
+import { createSpoiler } from 'spoiler-ui';
+```
+
+| Parameter | Type | Description |
+|-----------|------|-------------|
+| `content` | `string \| Element \| null` | Content to hide. Pass `null` when using `src` or `encoded`. |
+| `options.label` | `string` | Pill text. Default: `'Spoiler'` |
 | `options.blurAmount` | `number` | Blur in px while hidden. Default: `6` |
-| `options.revealOnClick` | `boolean` | Click anywhere to reveal. Default: `true` |
+| `options.revealOnClick` | `boolean` | Click anywhere on element to reveal. Default: `true` |
 | `options.animationDuration` | `number` | Transition in ms. Default: `300` |
-| `options.className` | `string` | Extra class on root element |
+| `options.className` | `string` | Extra class on root element. Default: `''` |
+| `options.src` | `string` | URL to fetch content from on reveal. |
+| `options.fetchOptions` | `RequestInit` | Passed directly to `fetch()`. Default: `{}` |
+| `options.responseType` | `'text' \| 'html'` | How to inject fetched/decoded content. Default: `'text'` |
+| `options.encoded` | `boolean` | Treat `content` as Base64; decode on reveal. Default: `false` |
+| `options.icon` | `string \| false \| null` | Override the pill icon. String replaces the default 👁; `false`/`null` hides it entirely. Default: uses `--spoiler-icon` CSS variable. |
+| `options.showPill` | `boolean` | Show the pill label button. The overlay and shimmer still appear. Default: `true` |
+| `options.onReveal` | `(content: string) => void` | Called after successful reveal with the revealed text. In fetch and encoded modes, receives the fetched/decoded string. In plain mode, receives `inner.textContent`. |
 
-### `initSpoilers(scope?)`
-
-Scans `scope` (default: `document`) for `[data-spoiler]` elements and initialises them.
-
-**HTML attributes:**
-
-| Attribute | Effect |
-|-----------|--------|
-| `data-spoiler` | Enables the component; value becomes the label |
-| `data-spoiler-blur` | Override blur amount |
-
-### `<Spoiler>` (React)
-
-Accepts the same options as props, plus `children`.
+Returns an `HTMLElement` ready to insert into the DOM.
 
 ---
 
-## Customisation via CSS variables
+### `initSpoilers(scope?)`
 
-Override on the `.spoiler-ui` element or any parent:
+```js
+import { initSpoilers } from 'spoiler-ui';
+```
+
+Scans `scope` (default: `document`) for `[data-spoiler]` elements and converts them.
+
+**Supported HTML attributes:**
+
+| Attribute | Corresponds to |
+|-----------|---------------|
+| `data-spoiler` | `label` (required to activate) |
+| `data-spoiler-blur` | `blurAmount` |
+| `data-spoiler-duration` | `animationDuration` |
+| `data-spoiler-reveal-on-click` | `revealOnClick` — set to `'false'` to restrict reveal to the pill button only |
+| `data-spoiler-show-pill` | `showPill` — set to `'false'` to hide the pill label button |
+| `data-spoiler-src` | `src` |
+| `data-spoiler-response-type` | `responseType` (`'text'` or `'html'`) |
+| `data-spoiler-encoded` | Base64 payload; enables `encoded` mode |
+
+> `onReveal` and `fetchOptions` cannot be set via HTML attributes — use `createSpoiler()` or the React `<Spoiler>` component for callbacks and custom fetch configuration.
+
+---
+
+### `<Spoiler>` (React)
+
+```js
+import { Spoiler } from 'spoiler-ui/react';
+```
+
+Accepts the same options as `createSpoiler` as props, plus `children` in place of the `content` parameter.
+
+| Prop | Type | Default |
+|------|------|---------|
+| `children` | `ReactNode` | — |
+| `label` | `string` | `'Spoiler'` |
+| `blurAmount` | `number` | `6` |
+| `revealOnClick` | `boolean` | `true` |
+| `animationDuration` | `number` | `300` |
+| `className` | `string` | `''` |
+| `src` | `string` | — |
+| `fetchOptions` | `RequestInit` | `{}` |
+| `responseType` | `'text' \| 'html'` | `'text'` |
+| `encoded` | `boolean` | `false` |
+| `icon` | `string \| false \| null` | Override the pill icon. String replaces the default 👁; `false`/`null` hides it. Default: CSS `--spoiler-icon`. |
+| `showPill` | `boolean` | `true` |
+| `onReveal` | `(content?: string) => void` | In fetch/encoded modes, receives the content string. In plain mode, called with no arguments (unlike vanilla JS which passes `inner.textContent`). |
+
+---
+
+### `encodeBase64(str)` / `decodeBase64(b64)`
+
+```js
+import { encodeBase64, decodeBase64 } from 'spoiler-ui';
+```
+
+Full Unicode support via `TextEncoder` / `TextDecoder`. Use `encodeBase64` at build time or server-side to prepare payloads for encoded mode.
+
+```js
+const payload = encodeBase64('Snape kills Dumbledore.');
+// → 'U25hcGUga2lsbHMgRHVtYmxlZG9yZS4='
+
+decodeBase64('U25hcGUga2lsbHMgRHVtYmxlZG9yZS4=');
+// → 'Snape kills Dumbledore.'
+```
+
+---
+
+## CSS customisation
+
+Import the stylesheet and override variables on `.spoiler-ui` or any parent:
+
+```js
+import 'spoiler-ui/style';
+```
 
 ```css
 .spoiler-ui {
-  --spoiler-blur: 8px;
-  --spoiler-duration: 400ms;
-  --spoiler-bg: rgba(0, 0, 0, 0.2);
-  --spoiler-pill-bg: #1a1a2e;
-  --spoiler-pill-color: #e0e0ff;
-  --spoiler-radius: 6px;
+  --spoiler-blur: 8px;            /* blur amount while hidden */
+  --spoiler-duration: 400ms;      /* reveal transition speed */
+  --spoiler-bg: rgba(0,0,0,0.2);  /* overlay background */
+  --spoiler-pill-bg: #1a1a2e;     /* pill background (idle) */
+  --spoiler-pill-color: #e0e0ff;  /* pill text colour */
+  --spoiler-pill-font: inherit;   /* pill font family */
+  --spoiler-radius: 6px;          /* corner radius on overlay */
+  --spoiler-error-bg: #c0392b;    /* pill background on error */
+  --spoiler-icon: '🔒';           /* icon shown before pill text */
+  --spoiler-shimmer-color: rgba(255,255,255,0.5); /* shimmer highlight colour */
+  --spoiler-shimmer-duration: 2.4s;               /* shimmer animation speed */
 }
 ```
+
+Dark mode is **not** applied automatically — override the variables in your own stylesheet so they don't conflict with your app's theming:
+
+```css
+@media (prefers-color-scheme: dark) {
+  .spoiler-ui {
+    --spoiler-bg: rgba(255, 255, 255, 0.08);
+    --spoiler-pill-bg: rgba(255, 255, 255, 0.18);
+    --spoiler-pill-color: #fff;
+    --spoiler-error-bg: #e74c3c;
+  }
+}
+```
+Animations are disabled automatically via `@media (prefers-reduced-motion: reduce)`.
 
 ---
 
 ## Accessibility
 
-- Overlay has `role="button"` and `tabindex="0"`.
-- Keyboard: `Enter` or `Space` to reveal.
-- `aria-label` reads *"Reveal Spoiler"* (customisable via `label`).
-- After reveal, overlay is removed from tab order.
+- The reveal button has `role="button"`, `tabindex="0"`, and `aria-label="Reveal {label}"`.
+- `aria-expanded="false"` is set while hidden; the attribute is removed after reveal.
+- Keyboard: `Enter` or `Space` to reveal — works regardless of `revealOnClick`.
+- After reveal the overlay is removed from tab order and marked `aria-hidden`.
+- Focus ring shown via `:focus-visible` (no ring on mouse click).
 
 ---
 

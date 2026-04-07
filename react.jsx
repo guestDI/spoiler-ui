@@ -17,6 +17,8 @@ export function Spoiler({
   fetchOptions = {},
   responseType = 'text',
   encoded = false,
+  icon = undefined,
+  showPill = true,
   onReveal = null,
 }) {
   // State machine: 'idle' | 'loading' | 'error' | 'revealed'
@@ -29,10 +31,13 @@ export function Spoiler({
 
   const isRevealed = state === 'revealed';
 
-  const rootStyle = {
+  // icon === false/null → hide; icon === string → custom; undefined → CSS default (👁)
+  const noIcon = icon === false || icon === null;
+  const rootStyle = /** @type {React.CSSProperties} */ ({
     '--spoiler-blur': `${blurAmount}px`,
     '--spoiler-duration': `${animationDuration}ms`,
-  };
+    ...(typeof icon === 'string' && { '--spoiler-icon': `'${icon}'` }),
+  });
 
   const pillLabel = state === 'loading' ? 'Loading\u2026'
                   : state === 'error'   ? 'Failed \u2014 retry?'
@@ -62,11 +67,22 @@ export function Spoiler({
         setState('error');
         console.error('[spoiler-ui] Fetch failed:', err);
       }
-    } else if (encoded && typeof children === 'string') {
-      const decoded = decodeBase64(children);
-      setFetchedContent(decoded);
-      setState('revealed');
-      onReveal?.(decoded);
+    } else if (encoded) {
+      if (typeof children !== 'string') {
+        console.warn('[spoiler-ui] `encoded` prop requires `children` to be a Base64 string.');
+        setState('revealed');
+        onReveal?.();
+        return;
+      }
+      try {
+        const decoded = decodeBase64(children);
+        setFetchedContent(decoded);
+        setState('revealed');
+        onReveal?.(decoded);
+      } catch (err) {
+        console.error('[spoiler-ui] Failed to decode Base64 payload:', err);
+        setState('error');
+      }
     } else {
       setState('revealed');
       onReveal?.();
@@ -80,15 +96,19 @@ export function Spoiler({
     }
   }
 
-  // Determine what to render inside the inner span
+  // Determine what to render inside the inner span.
+  // When encoded (pre-reveal) or src-only (no placeholder), render a non-breaking
+  // space so __inner has real line-height. The root also gets data-empty so CSS
+  // switches it to inline-block with min-width — the absolute overlay needs a
+  // proper rectangular containing block, not just an inline line box.
+  const noPlaceholder = !isRevealed && fetchedContent === null && (encoded || (!children && src));
   let innerContent;
   if (fetchedContent !== null) {
     innerContent = responseType === 'html'
       ? <span dangerouslySetInnerHTML={{ __html: fetchedContent }} />
       : fetchedContent;
-  } else if (encoded) {
-    // Don't render encoded string as visible (even blurred) text — keep inner empty
-    innerContent = null;
+  } else if (noPlaceholder) {
+    innerContent = '\u00A0';
   } else {
     innerContent = children;
   }
@@ -98,6 +118,9 @@ export function Spoiler({
       className={['spoiler-ui', className].filter(Boolean).join(' ')}
       data-state={state}
       data-revealed={isRevealed ? 'true' : 'false'}
+      {...(noPlaceholder && { 'data-empty': '' })}
+      {...(noIcon && { 'data-no-icon': '' })}
+      {...(!showPill && { 'data-no-pill': '' })}
       style={rootStyle}
       onClick={revealOnClick && !isRevealed ? handleActivate : undefined}
       onKeyDown={!isRevealed ? handleKeyDown : undefined}

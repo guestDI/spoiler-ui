@@ -24,6 +24,13 @@ const DEFAULTS = {
   encoded: false,
   /** Fired after successful reveal. Receives the revealed content string. */
   onReveal: null,
+  /**
+   * Override the pill icon. Pass a string (emoji or character) to replace the
+   * default 👁, or `false`/`null` to hide the icon entirely.
+   */
+  icon: undefined,
+  /** Hide the pill label button (overlay + shimmer still show; click still reveals). */
+  showPill: true,
 };
 
 /**
@@ -44,7 +51,9 @@ export function decodeBase64(b64) {
  */
 export function encodeBase64(str) {
   const bytes = new TextEncoder().encode(str);
-  return btoa(String.fromCharCode(...bytes));
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary);
 }
 
 /**
@@ -82,13 +91,31 @@ export function createSpoiler(content, options = {}) {
   inner.className = 'spoiler-ui__inner';
 
   if (opts.encoded && typeof content === 'string') {
-    // Store encoded payload in a data attribute — inner stays empty until reveal
+    // Store encoded payload in data attr; inner gets a non-breaking space for height.
+    // Root gets data-empty → CSS inline-block + min-width so the absolute overlay
+    // has a proper rectangular containing block (inline parent isn't enough).
     root.dataset.spoilerPayload = content;
+    root.dataset.empty = '';
+    inner.textContent = '\u00A0';
   } else if (typeof content === 'string') {
     inner.textContent = content;
   } else if (content instanceof Element) {
     inner.appendChild(content);
+  } else {
+    // src-only with no placeholder — same treatment
+    root.dataset.empty = '';
+    inner.textContent = '\u00A0';
   }
+
+  // Icon customisation
+  if (opts.icon === false || opts.icon === null) {
+    root.dataset.noIcon = '';
+  } else if (typeof opts.icon === 'string') {
+    root.style.setProperty('--spoiler-icon', `'${opts.icon}'`);
+  }
+
+  // Pill visibility
+  if (!opts.showPill) root.dataset.noPill = '';
 
   const overlay = document.createElement('span');
   overlay.className = 'spoiler-ui__overlay';
@@ -116,6 +143,7 @@ export function createSpoiler(content, options = {}) {
     } else if (next === 'revealed') {
       root.dataset.revealed = 'true';
       delete root.dataset.spoilerPayload; // remove encoded payload from DOM
+      delete root.dataset.empty;          // content now in DOM, revert to inline
       overlay.setAttribute('aria-hidden', 'true');
       overlay.setAttribute('aria-expanded', 'true');
       overlay.tabIndex = -1;
@@ -162,10 +190,21 @@ export function createSpoiler(content, options = {}) {
     if (opts.src) {
       doFetch();
     } else if (opts.encoded) {
-      const decoded = decodeBase64(root.dataset.spoilerPayload);
-      injectContent(decoded);
-      setState('revealed');
-      opts.onReveal?.(decoded);
+      const payload = root.dataset.spoilerPayload;
+      if (!payload) {
+        console.error('[spoiler-ui] Encoded mode enabled but no Base64 payload found. Pass a Base64 string as content.');
+        setState('error');
+        return;
+      }
+      try {
+        const decoded = decodeBase64(payload);
+        injectContent(decoded);
+        setState('revealed');
+        opts.onReveal?.(decoded);
+      } catch (err) {
+        console.error('[spoiler-ui] Failed to decode Base64 payload:', err);
+        setState('error');
+      }
     } else {
       setState('revealed');
       opts.onReveal?.(inner.textContent);
@@ -205,12 +244,13 @@ export function createSpoiler(content, options = {}) {
  * Automatically initialises spoilers from `data-spoiler` attributes in the DOM.
  *
  * Supported attributes:
- *   data-spoiler                - Label text (enables the component)
- *   data-spoiler-blur           - Blur amount in px
- *   data-spoiler-duration       - Animation duration in ms
- *   data-spoiler-src            - URL to fetch content from on reveal
- *   data-spoiler-response-type  - 'text' (default) or 'html'
- *   data-spoiler-encoded        - Base64-encoded content (decoded on reveal)
+ *   data-spoiler                  - Label text (enables the component)
+ *   data-spoiler-blur             - Blur amount in px
+ *   data-spoiler-duration         - Animation duration in ms
+ *   data-spoiler-src              - URL to fetch content from on reveal
+ *   data-spoiler-response-type    - 'text' (default) or 'html'
+ *   data-spoiler-encoded          - Base64-encoded content (decoded on reveal)
+ *   data-spoiler-reveal-on-click  - Set to 'false' to restrict reveal to pill button only
  *
  * @param {Document|HTMLElement} [scope=document] - Root element to search within
  */
@@ -227,8 +267,14 @@ export function initSpoilers(scope = document) {
     const duration = Number.isFinite(durationRaw) ? durationRaw : DEFAULTS.animationDuration;
 
     const src = el.dataset.spoilerSrc || null;
-    const encodedPayload = el.dataset.spoilerEncoded || null;
+    const encodedPayload = el.dataset.spoilerEncoded ?? null;
     const responseType = el.dataset.spoilerResponseType === 'html' ? 'html' : 'text';
+    const revealOnClick = el.dataset.spoilerRevealOnClick !== 'false';
+    const showPill = el.dataset.spoilerShowPill !== 'false';
+
+    if (encodedPayload && src) {
+      console.warn('[spoiler-ui] Both data-spoiler-encoded and data-spoiler-src are set — data-spoiler-src will be ignored.');
+    }
 
     let contentArg = null;
     let encoded = false;
@@ -249,6 +295,8 @@ export function initSpoilers(scope = document) {
       label,
       blurAmount: blur,
       animationDuration: duration,
+      revealOnClick,
+      showPill,
       src,
       responseType,
       encoded,

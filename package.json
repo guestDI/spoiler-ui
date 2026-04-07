@@ -3,9 +3,10 @@
   "version": "1.0.0",
   "description": "Lightweight spoiler/content-reveal UI element — like Threads & Discord. Vanilla JS + optional React wrapper.",
   "keywords": ["spoiler", "ui", "reveal", "blur", "discord", "threads", "component"],
-  "author": "",
+  "author": "Dzmitry Ihnatovich",
   "license": "MIT",
   "type": "module",
+  "types": "./spoiler.d.ts",
   "main": "./spoiler.js",
   "module": "./spoiler.js",
   "exports": {
@@ -25,11 +26,15 @@
     "react.jsx",
     "react.d.ts",
     "spoiler.css",
+    "style.d.ts",
     "README.md"
   ],
   "sideEffects": [
-    "*.css"
+    "./spoiler.css"
   ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
   "peerDependencies": {
     "react": ">=17.0.0",
     "react-dom": ">=17.0.0"
@@ -47,6 +52,10 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/your-username/spoiler-ui"
-  }
+    "url": "https://github.com/guestDI/spoiler-ui"
+  },
+  "bugs": {
+    "url": "https://github.com/guestDI/spoiler-ui/issues"
+  },
+  "homepage": "https://github.com/guestDI/spoiler-ui#readme"
 }
