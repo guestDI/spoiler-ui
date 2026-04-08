@@ -38,6 +38,15 @@ export interface SpoilerProps {
   icon?: string | false | null;
   /** Hide the pill label button. The overlay and shimmer still show; click still reveals. Default: `true` */
   showPill?: boolean;
+  /** Text shown on the pill while a fetch is in progress. Default: `'Loading…'` */
+  loadingLabel?: string;
+  /** Text shown on the pill when a fetch or decode fails. Default: `'Failed — retry?'` */
+  errorLabel?: string;
+  /**
+   * Render prop for full pill customisation. Receives `{ state, label }` and returns a ReactNode.
+   * Rendered inside the existing `.spoiler-ui__pill` span, so CSS styling still applies.
+   */
+  renderPill?: (ctx: { state: 'idle' | 'loading' | 'error'; label: string }) => import('react').ReactNode;
   /**
    * Callback fired after a successful reveal.
    * - Fetch mode: receives the fetched content string.
@@ -45,7 +54,10 @@ export interface SpoilerProps {
    * - Plain mode: called with no arguments.
    */
   onReveal?: (content?: string) => void;
+  /** Callback fired when a fetch or decode fails. Receives the Error object. */
+  onError?: (err: Error) => void;
 }
 
-export function Spoiler(props: SpoilerProps): ReactElement;
+import type { ForwardRefExoticComponent, RefAttributes } from 'react';
+export const Spoiler: ForwardRefExoticComponent<SpoilerProps & RefAttributes<HTMLSpanElement>>;
 export default Spoiler;

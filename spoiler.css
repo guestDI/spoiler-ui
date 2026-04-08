@@ -9,11 +9,18 @@
   --spoiler-pill-font: inherit;
   --spoiler-radius: 4px;
   --spoiler-error-bg: #c0392b;
+  --spoiler-pill-padding: 1px 8px;
+  --spoiler-pill-font-size: 0.72em;
+  --spoiler-pill-font-weight: 600;
+  --spoiler-pill-letter-spacing: 0.02em;
+  --spoiler-pill-gap: 4px;
+  --spoiler-pill-radius: 100px;
   --spoiler-shimmer-color: rgba(255, 255, 255, 0.5);
   --spoiler-shimmer-duration: 2.4s;
 
   position: relative;
   display: inline;
+  margin-inline: var(--spoiler-margin-inline, 3px);
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
@@ -78,15 +85,15 @@
 .spoiler-ui__pill {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 1px 8px;
-  border-radius: 100px;
+  gap: var(--spoiler-pill-gap);
+  padding: var(--spoiler-pill-padding);
+  border-radius: var(--spoiler-pill-radius);
   background: var(--spoiler-pill-bg);
   color: var(--spoiler-pill-color);
   font-family: var(--spoiler-pill-font);
-  font-size: 0.72em;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: var(--spoiler-pill-font-size);
+  font-weight: var(--spoiler-pill-font-weight);
+  letter-spacing: var(--spoiler-pill-letter-spacing);
   white-space: nowrap;
   pointer-events: none;
   transition: transform 150ms ease, opacity 150ms ease, background 150ms ease;

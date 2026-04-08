@@ -336,6 +336,8 @@ import { createSpoiler } from 'spoiler-ui';
 | `options.encoded` | `boolean` | Treat `content` as Base64; decode on reveal. Default: `false` |
 | `options.icon` | `string \| false \| null` | Override the pill icon. String replaces the default 👁; `false`/`null` hides it entirely. Default: uses `--spoiler-icon` CSS variable. |
 | `options.showPill` | `boolean` | Show the pill label button. The overlay and shimmer still appear. Default: `true` |
+| `options.loadingLabel` | `string` | Pill text while fetching. Default: `'Loading…'` |
+| `options.errorLabel` | `string` | Pill text on fetch/decode failure. Default: `'Failed — retry?'` |
 | `options.onReveal` | `(content: string) => void` | Called after successful reveal with the revealed text. In fetch and encoded modes, receives the fetched/decoded string. In plain mode, receives `inner.textContent`. |
 
 Returns an `HTMLElement` ready to insert into the DOM.
@@ -359,6 +361,8 @@ Scans `scope` (default: `document`) for `[data-spoiler]` elements and converts t
 | `data-spoiler-duration` | `animationDuration` |
 | `data-spoiler-reveal-on-click` | `revealOnClick` — set to `'false'` to restrict reveal to the pill button only |
 | `data-spoiler-show-pill` | `showPill` — set to `'false'` to hide the pill label button |
+| `data-spoiler-loading-label` | `loadingLabel` — pill text while fetching |
+| `data-spoiler-error-label` | `errorLabel` — pill text on failure |
 | `data-spoiler-src` | `src` |
 | `data-spoiler-response-type` | `responseType` (`'text'` or `'html'`) |
 | `data-spoiler-encoded` | Base64 payload; enables `encoded` mode |
@@ -389,6 +393,9 @@ Accepts the same options as `createSpoiler` as props, plus `children` in place o
 | `encoded` | `boolean` | `false` |
 | `icon` | `string \| false \| null` | Override the pill icon. String replaces the default 👁; `false`/`null` hides it. Default: CSS `--spoiler-icon`. |
 | `showPill` | `boolean` | `true` |
+| `loadingLabel` | `string` | `'Loading…'` |
+| `errorLabel` | `string` | `'Failed — retry?'` |
+| `renderPill` | `(ctx: { state, label }) => ReactNode` | Render prop for full pill customisation. Rendered inside `.spoiler-ui__pill`. |
 | `onReveal` | `(content?: string) => void` | In fetch/encoded modes, receives the content string. In plain mode, called with no arguments (unlike vanilla JS which passes `inner.textContent`). |
 
 ---
@@ -430,6 +437,12 @@ import 'spoiler-ui/style';
   --spoiler-radius: 6px;          /* corner radius on overlay */
   --spoiler-error-bg: #c0392b;    /* pill background on error */
   --spoiler-icon: '🔒';           /* icon shown before pill text */
+  --spoiler-pill-padding: 1px 8px;     /* pill padding */
+  --spoiler-pill-font-size: 0.72em;    /* pill text size */
+  --spoiler-pill-font-weight: 600;     /* pill text weight */
+  --spoiler-pill-letter-spacing: 0.02em;
+  --spoiler-pill-gap: 4px;             /* gap between icon and label */
+  --spoiler-pill-radius: 100px;        /* pill border radius */
   --spoiler-shimmer-color: rgba(255,255,255,0.5); /* shimmer highlight colour */
   --spoiler-shimmer-duration: 2.4s;               /* shimmer animation speed */
 }
@@ -448,6 +461,36 @@ Dark mode is **not** applied automatically — override the variables in your ow
 }
 ```
 Animations are disabled automatically via `@media (prefers-reduced-motion: reduce)`.
+
+### Custom overlay animation
+
+The overlay is `.spoiler-ui__overlay`. Target it directly to replace or extend the built-in shimmer with any animation you like — canvas-style particle effects, gradients, noise, etc.
+
+To disable the shimmer first, set `--spoiler-shimmer-color` to `transparent`. Then add your own animation on `::before` or `::after` (both pseudo-elements are free for you to use):
+
+```css
+/* Disable default shimmer */
+.spoiler-ui {
+  --spoiler-shimmer-color: transparent;
+}
+
+/* Add your own animation */
+.spoiler-ui__overlay::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  /* example: animated noise/grain */
+  background-image: url('noise.png');
+  animation: my-particles 3s linear infinite;
+}
+
+@keyframes my-particles {
+  to { background-position: 200px 200px; }
+}
+```
+
+The overlay switches to `opacity: 0; pointer-events: none` on reveal — your custom animation cleans up automatically.
 
 ---
 

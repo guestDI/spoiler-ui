@@ -3,10 +3,10 @@
  * Optional React wrapper — import only if you use React.
  */
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, forwardRef } from 'react';
 import { decodeBase64 } from './spoiler.js';
 
-export function Spoiler({
+export const Spoiler = forwardRef(function Spoiler({
   children,
   label = 'Spoiler',
   blurAmount = 6,
@@ -19,8 +19,12 @@ export function Spoiler({
   encoded = false,
   icon = undefined,
   showPill = true,
+  loadingLabel = 'Loading\u2026',
+  errorLabel = 'Failed \u2014 retry?',
+  renderPill = null,
   onReveal = null,
-}) {
+  onError = null,
+}, ref) {
   // State machine: 'idle' | 'loading' | 'error' | 'revealed'
   const [state, setState] = useState('idle');
   const [fetchedContent, setFetchedContent] = useState(null);
@@ -39,8 +43,8 @@ export function Spoiler({
     ...(typeof icon === 'string' && { '--spoiler-icon': `'${icon}'` }),
   });
 
-  const pillLabel = state === 'loading' ? 'Loading\u2026'
-                  : state === 'error'   ? 'Failed \u2014 retry?'
+  const pillLabel = state === 'loading' ? loadingLabel
+                  : state === 'error'   ? errorLabel
                   : label;
 
   async function handleActivate() {
@@ -66,6 +70,7 @@ export function Spoiler({
         if (err.name === 'AbortError') return;
         setState('error');
         console.error('[spoiler-ui] Fetch failed:', err);
+        onError?.(err);
       }
     } else if (encoded) {
       if (typeof children !== 'string') {
@@ -82,6 +87,7 @@ export function Spoiler({
       } catch (err) {
         console.error('[spoiler-ui] Failed to decode Base64 payload:', err);
         setState('error');
+        onError?.(err);
       }
     } else {
       setState('revealed');
@@ -115,6 +121,7 @@ export function Spoiler({
 
   return (
     <span
+      ref={ref}
       className={['spoiler-ui', className].filter(Boolean).join(' ')}
       data-state={state}
       data-revealed={isRevealed ? 'true' : 'false'}
@@ -137,11 +144,13 @@ export function Spoiler({
           onClick={!revealOnClick ? (e) => { e.stopPropagation(); handleActivate(); } : undefined}
           aria-hidden="true"
         >
-          <span className="spoiler-ui__pill">{pillLabel}</span>
+          <span className="spoiler-ui__pill">
+            {renderPill ? renderPill({ state, label: pillLabel }) : pillLabel}
+          </span>
         </span>
       )}
     </span>
   );
-}
+});
 
 export default Spoiler;

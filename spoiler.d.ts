@@ -40,6 +40,10 @@ export interface SpoilerOptions {
   icon?: string | false | null;
   /** Hide the pill label button. The overlay and shimmer still show; click still reveals. Default: `true` */
   showPill?: boolean;
+  /** Text shown on the pill while a fetch is in progress. Default: `'Loading…'` */
+  loadingLabel?: string;
+  /** Text shown on the pill when a fetch or decode fails. Default: `'Failed — retry?'` */
+  errorLabel?: string;
   /**
    * Callback fired after a successful reveal.
    * - Fetch mode: receives the fetched content string.
@@ -47,6 +51,8 @@ export interface SpoilerOptions {
    * - Plain mode: receives the element's text content.
    */
   onReveal?: (content: string) => void;
+  /** Callback fired when a fetch or decode fails. Receives the Error object. */
+  onError?: (err: Error) => void;
 }
 
 /**
@@ -70,6 +76,11 @@ export function createSpoiler(
  * - `data-spoiler-response-type`    — `'text'` (default) or `'html'`
  * - `data-spoiler-encoded`          — Base64-encoded content string (decoded on reveal)
  * - `data-spoiler-reveal-on-click`  — set to `'false'` to restrict reveal to the pill button only
+ * - `data-spoiler-show-pill`        — set to `'false'` to hide the pill label button
+ * - `data-spoiler-loading-label`    — pill text while fetching (default: `'Loading…'`)
+ * - `data-spoiler-error-label`      — pill text on failure (default: `'Failed — retry?'`)
+ * - `data-spoiler-class`            — extra CSS class added to the root element
+ * - `data-spoiler-icon`             — pill icon: `'false'` hides it, any other string replaces the default 👁
  *
  * @param scope - Root element to search within. Defaults to `document`.
  */

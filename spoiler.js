@@ -22,8 +22,14 @@ const DEFAULTS = {
    * obscurity, not encryption; a determined user can decode it from page source.
    */
   encoded: false,
+  /** Text shown on the pill while a fetch is in progress. Default: 'Loading…' */
+  loadingLabel: 'Loading\u2026',
+  /** Text shown on the pill when a fetch fails. Default: 'Failed — retry?' */
+  errorLabel: 'Failed \u2014 retry?',
   /** Fired after successful reveal. Receives the revealed content string. */
   onReveal: null,
+  /** Fired when a fetch or decode fails. Receives the Error object. */
+  onError: null,
   /**
    * Override the pill icon. Pass a string (emoji or character) to replace the
    * default 👁, or `false`/`null` to hide the icon entirely.
@@ -71,6 +77,7 @@ export function encodeBase64(str) {
  * @param {'text'|'html'} [options.responseType='text'] - How to inject fetched/decoded content
  * @param {boolean} [options.encoded=false]             - Treat `content` as Base64; decode on reveal
  * @param {function} [options.onReveal]                 - Callback fired after successful reveal
+ * @param {function} [options.onError]                  - Callback fired on fetch or decode failure; receives the Error
  * @returns {HTMLElement}
  */
 export function createSpoiler(content, options = {}) {
@@ -137,9 +144,9 @@ export function createSpoiler(content, options = {}) {
     root.dataset.state = next;
 
     if (next === 'loading') {
-      pill.textContent = 'Loading\u2026';
+      pill.textContent = opts.loadingLabel;
     } else if (next === 'error') {
-      pill.textContent = 'Failed \u2014 retry?';
+      pill.textContent = opts.errorLabel;
     } else if (next === 'revealed') {
       root.dataset.revealed = 'true';
       delete root.dataset.spoilerPayload; // remove encoded payload from DOM
@@ -180,6 +187,7 @@ export function createSpoiler(content, options = {}) {
       isFetching = false;
       setState('error');
       console.error('[spoiler-ui] Fetch failed:', err);
+      opts.onError?.(err);
     }
   }
 
@@ -204,6 +212,7 @@ export function createSpoiler(content, options = {}) {
       } catch (err) {
         console.error('[spoiler-ui] Failed to decode Base64 payload:', err);
         setState('error');
+        opts.onError?.(err);
       }
     } else {
       setState('revealed');
@@ -251,6 +260,8 @@ export function createSpoiler(content, options = {}) {
  *   data-spoiler-response-type    - 'text' (default) or 'html'
  *   data-spoiler-encoded          - Base64-encoded content (decoded on reveal)
  *   data-spoiler-reveal-on-click  - Set to 'false' to restrict reveal to pill button only
+ *   data-spoiler-class            - Extra CSS class added to the root element
+ *   data-spoiler-icon             - Pill icon: 'false' hides it, any string replaces the default 👁
  *
  * @param {Document|HTMLElement} [scope=document] - Root element to search within
  */
@@ -271,6 +282,13 @@ export function initSpoilers(scope = document) {
     const responseType = el.dataset.spoilerResponseType === 'html' ? 'html' : 'text';
     const revealOnClick = el.dataset.spoilerRevealOnClick !== 'false';
     const showPill = el.dataset.spoilerShowPill !== 'false';
+    const loadingLabel = el.dataset.spoilerLoadingLabel ?? DEFAULTS.loadingLabel;
+    const errorLabel = el.dataset.spoilerErrorLabel ?? DEFAULTS.errorLabel;
+    const className = el.dataset.spoilerClass ?? '';
+
+    // icon: absent → undefined (CSS default), 'false' → false (hide), else string
+    const iconRaw = el.dataset.spoilerIcon;
+    const icon = iconRaw === undefined ? undefined : iconRaw === 'false' ? false : iconRaw;
 
     if (encodedPayload && src) {
       console.warn('[spoiler-ui] Both data-spoiler-encoded and data-spoiler-src are set — data-spoiler-src will be ignored.');
@@ -297,9 +315,13 @@ export function initSpoilers(scope = document) {
       animationDuration: duration,
       revealOnClick,
       showPill,
+      loadingLabel,
+      errorLabel,
       src,
       responseType,
       encoded,
+      className,
+      icon,
     });
 
     el.replaceWith(spoiler);
