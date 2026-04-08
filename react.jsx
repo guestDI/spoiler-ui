@@ -3,7 +3,7 @@
  * Optional React wrapper — import only if you use React.
  */
 
-import { useState, useRef, useEffect, forwardRef } from 'react';
+import { useState, useRef, useEffect, forwardRef, useCallback } from 'react';
 import { decodeBase64 } from './spoiler.js';
 
 export const Spoiler = forwardRef(function Spoiler({
@@ -21,14 +21,20 @@ export const Spoiler = forwardRef(function Spoiler({
   showPill = true,
   loadingLabel = 'Loading\u2026',
   errorLabel = 'Failed \u2014 retry?',
-  renderPill = null,
-  onReveal = null,
-  onError = null,
+  renderPill = undefined,
+  onReveal = undefined,
+  onError = undefined,
+  style = {},
 }, ref) {
   // State machine: 'idle' | 'loading' | 'error' | 'revealed'
   const [state, setState] = useState('idle');
-  const [fetchedContent, setFetchedContent] = useState(null);
+  const [revealedContent, setRevealedContent] = useState(null);
   const abortRef = useRef(null);
+
+  // Always-current refs so async callbacks never go stale
+  const onRevealRef = useRef(onReveal);
+  const onErrorRef = useRef(onError);
+  useEffect(() => { onRevealRef.current = onReveal; onErrorRef.current = onError; });
 
   // Abort in-flight fetch on unmount
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -41,14 +47,14 @@ export const Spoiler = forwardRef(function Spoiler({
     '--spoiler-blur': `${blurAmount}px`,
     '--spoiler-duration': `${animationDuration}ms`,
     ...(typeof icon === 'string' && { '--spoiler-icon': `'${icon}'` }),
+    ...style,
   });
 
   const pillLabel = state === 'loading' ? loadingLabel
                   : state === 'error'   ? errorLabel
                   : label;
 
-  async function handleActivate() {
-    if (state === 'loading') return;
+  const handleActivate = useCallback(async () => {
     if (state !== 'idle' && state !== 'error') return;
 
     if (src) {
@@ -63,56 +69,62 @@ export const Spoiler = forwardRef(function Spoiler({
 
         if (abortRef.current.signal.aborted) return;
 
-        setFetchedContent(text);
+        setRevealedContent(text);
         setState('revealed');
-        onReveal?.(text);
+        onRevealRef.current?.(text);
       } catch (err) {
         if (err.name === 'AbortError') return;
         setState('error');
         console.error('[spoiler-ui] Fetch failed:', err);
-        onError?.(err);
+        onErrorRef.current?.(err);
       }
     } else if (encoded) {
       if (typeof children !== 'string') {
         console.warn('[spoiler-ui] `encoded` prop requires `children` to be a Base64 string.');
         setState('revealed');
-        onReveal?.();
+        onRevealRef.current?.();
         return;
       }
       try {
         const decoded = decodeBase64(children);
-        setFetchedContent(decoded);
+        setRevealedContent(decoded);
         setState('revealed');
-        onReveal?.(decoded);
+        onRevealRef.current?.(decoded);
       } catch (err) {
         console.error('[spoiler-ui] Failed to decode Base64 payload:', err);
         setState('error');
-        onError?.(err);
+        onErrorRef.current?.(err);
       }
     } else {
       setState('revealed');
-      onReveal?.();
+      onRevealRef.current?.();
     }
-  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, src, encoded, children, responseType, fetchOptions]);
 
-  function handleKeyDown(e) {
+  const handleKeyDown = useCallback((e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       handleActivate();
     }
-  }
+  }, [handleActivate]);
+
+  const handleOverlayClick = useCallback((e) => {
+    e.stopPropagation();
+    handleActivate();
+  }, [handleActivate]);
 
   // Determine what to render inside the inner span.
   // When encoded (pre-reveal) or src-only (no placeholder), render a non-breaking
   // space so __inner has real line-height. The root also gets data-empty so CSS
   // switches it to inline-block with min-width — the absolute overlay needs a
   // proper rectangular containing block, not just an inline line box.
-  const noPlaceholder = !isRevealed && fetchedContent === null && (encoded || (!children && src));
+  const noPlaceholder = !isRevealed && revealedContent === null && (encoded || (!children && src));
   let innerContent;
-  if (fetchedContent !== null) {
+  if (revealedContent !== null) {
     innerContent = responseType === 'html'
-      ? <span dangerouslySetInnerHTML={{ __html: fetchedContent }} />
-      : fetchedContent;
+      ? <span dangerouslySetInnerHTML={{ __html: revealedContent }} />
+      : revealedContent;
   } else if (noPlaceholder) {
     innerContent = '\u00A0';
   } else {
@@ -141,7 +153,7 @@ export const Spoiler = forwardRef(function Spoiler({
       {!isRevealed && (
         <span
           className="spoiler-ui__overlay"
-          onClick={!revealOnClick ? (e) => { e.stopPropagation(); handleActivate(); } : undefined}
+          onClick={!revealOnClick ? handleOverlayClick : undefined}
           aria-hidden="true"
         >
           <span className="spoiler-ui__pill">

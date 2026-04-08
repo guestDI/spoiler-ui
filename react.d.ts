@@ -1,4 +1,4 @@
-import type { ReactNode, ReactElement } from 'react';
+import type { ReactNode, ReactElement, CSSProperties, ForwardRefExoticComponent, RefAttributes } from 'react';
 
 export interface SpoilerProps {
   /** Content to hide. Optional when `src` or `encoded` is set. */
@@ -56,8 +56,12 @@ export interface SpoilerProps {
   onReveal?: (content?: string) => void;
   /** Callback fired when a fetch or decode fails. Receives the Error object. */
   onError?: (err: Error) => void;
+  /**
+   * Extra inline styles merged onto the root element. Useful for overriding
+   * CSS custom properties (e.g. `--spoiler-pill-bg`, `--spoiler-bg`).
+   */
+  style?: CSSProperties & { [key: `--${string}`]: string };
 }
 
-import type { ForwardRefExoticComponent, RefAttributes } from 'react';
 export const Spoiler: ForwardRefExoticComponent<SpoilerProps & RefAttributes<HTMLSpanElement>>;
 export default Spoiler;

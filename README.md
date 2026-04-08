@@ -6,6 +6,8 @@ Blurs hidden content behind a pill overlay. Click (or press Enter / Space) to re
 
 **MIT license · zero dependencies · Vanilla JS + optional React wrapper · TypeScript types included**
 
+<!-- SCREENSHOT: demo of all three modes (idle blurred, loading, revealed) -->
+
 ---
 
 ## Install
@@ -49,6 +51,7 @@ const strictSpoiler = createSpoiler('He was dead the whole time.', {
   blurAmount: 10,
   animationDuration: 500,
   onReveal: (text) => console.log('Revealed:', text),
+  onError: (err) => console.error('Failed:', err),
 });
 document.body.appendChild(strictSpoiler);
 ```
@@ -65,13 +68,13 @@ document.body.appendChild(strictSpoiler);
 <!-- Basic -->
 <span data-spoiler>Jon Snow is resurrected.</span>
 
-<!-- Custom label and blur -->
-<span data-spoiler="Huge spoiler" data-spoiler-blur="10">
+<!-- Custom label, blur, and icon -->
+<span data-spoiler="Huge spoiler" data-spoiler-blur="10" data-spoiler-icon="🔒">
   The planet explodes at the end.
 </span>
 
-<!-- Custom animation duration -->
-<span data-spoiler="Spoiler" data-spoiler-duration="600">
+<!-- Extra CSS class for custom theming -->
+<span data-spoiler="Spoiler" data-spoiler-class="my-theme">
   The twist is revealed in chapter 12.
 </span>
 ```
@@ -95,15 +98,22 @@ export default function ReviewPost() {
 }
 ```
 
-With all options:
+With callbacks and a custom ref:
 
 ```jsx
+import { useRef } from 'react';
+import { Spoiler } from 'spoiler-ui/react';
+
+const ref = useRef(null);
+
 <Spoiler
+  ref={ref}
   label="Major spoiler"
   blurAmount={10}
   revealOnClick={false}
   animationDuration={500}
-  onReveal={(text) => analytics.track('spoiler_revealed')}
+  onReveal={(text) => analytics.track('spoiler_revealed', { text })}
+  onError={(err) => console.error('Reveal failed:', err)}
 >
   The murderer was the detective all along.
 </Spoiler>
@@ -127,6 +137,7 @@ const spoiler = createSpoiler(null, {
   src: '/api/spoilers/42',
   label: 'Spoiler',
   onReveal: (text) => console.log('Fetched and revealed:', text),
+  onError: (err) => reportError(err),
 });
 document.querySelector('.post').appendChild(spoiler);
 ```
@@ -187,7 +198,10 @@ export default function Post({ spoilerId }) {
       <Spoiler
         src={`/api/spoilers/${spoilerId}`}
         label="Spoiler"
+        loadingLabel="Fetching…"
+        errorLabel="Load failed — retry?"
         onReveal={(text) => console.log('Revealed:', text)}
+        onError={(err) => reportError(err)}
       />
       .
     </p>
@@ -203,6 +217,7 @@ With auth and HTML response:
   fetchOptions={{ headers: { Authorization: `Bearer ${token}` } }}
   responseType="html"
   onReveal={(html) => markSpoilerSeen(99)}
+  onError={(err) => toast.error('Could not load spoiler')}
 />
 ```
 
@@ -249,6 +264,7 @@ const spoiler = createSpoiler(payload, {
   encoded: true,
   label: 'Spoiler',
   onReveal: (text) => console.log('Decoded and revealed:', text),
+  onError: (err) => console.error('Decode failed:', err),
 });
 document.body.appendChild(spoiler);
 ```
@@ -314,6 +330,53 @@ export default function FilmReview() {
 
 ---
 
+## Theming
+
+Override CSS variables on `.spoiler-ui` or any ancestor to retheme without touching the stylesheet.
+
+### Stylesheet
+
+```css
+.spoiler-ui {
+  --spoiler-pill-bg: #6366f1;
+  --spoiler-pill-color: #fff;
+  --spoiler-bg: rgba(99, 102, 241, 0.1);
+}
+```
+
+### React — per-instance via `style` prop
+
+```jsx
+<Spoiler
+  label="Critical"
+  style={{
+    '--spoiler-pill-bg': '#e11d48',
+    '--spoiler-pill-color': '#fff',
+    '--spoiler-bg': 'rgba(225, 29, 72, 0.08)',
+  }}
+>
+  CVE-2024-1234 — remote code execution on /api/upload
+</Spoiler>
+```
+
+### `renderPill` — full pill customisation (React)
+
+```jsx
+<Spoiler
+  label="Reveal lineage"
+  renderPill={({ state, label }) => (
+    <span style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+      {state === 'idle' ? '🌑' : state === 'loading' ? '⏳' : '⚠️'}
+      <em>{label}</em>
+    </span>
+  )}
+>
+  Luke, I am your father.
+</Spoiler>
+```
+
+---
+
 ## API reference
 
 ### `createSpoiler(content, options?)`
@@ -335,10 +398,11 @@ import { createSpoiler } from 'spoiler-ui';
 | `options.responseType` | `'text' \| 'html'` | How to inject fetched/decoded content. Default: `'text'` |
 | `options.encoded` | `boolean` | Treat `content` as Base64; decode on reveal. Default: `false` |
 | `options.icon` | `string \| false \| null` | Override the pill icon. String replaces the default 👁; `false`/`null` hides it entirely. Default: uses `--spoiler-icon` CSS variable. |
-| `options.showPill` | `boolean` | Show the pill label button. The overlay and shimmer still appear. Default: `true` |
+| `options.showPill` | `boolean` | Show the pill label button. Default: `true` |
 | `options.loadingLabel` | `string` | Pill text while fetching. Default: `'Loading…'` |
 | `options.errorLabel` | `string` | Pill text on fetch/decode failure. Default: `'Failed — retry?'` |
-| `options.onReveal` | `(content: string) => void` | Called after successful reveal with the revealed text. In fetch and encoded modes, receives the fetched/decoded string. In plain mode, receives `inner.textContent`. |
+| `options.onReveal` | `(content: string) => void` | Called after successful reveal with the revealed text. |
+| `options.onError` | `(err: Error) => void` | Called when a fetch or Base64 decode fails. |
 
 Returns an `HTMLElement` ready to insert into the DOM.
 
@@ -366,8 +430,10 @@ Scans `scope` (default: `document`) for `[data-spoiler]` elements and converts t
 | `data-spoiler-src` | `src` |
 | `data-spoiler-response-type` | `responseType` (`'text'` or `'html'`) |
 | `data-spoiler-encoded` | Base64 payload; enables `encoded` mode |
+| `data-spoiler-class` | `className` — extra CSS class on the root element |
+| `data-spoiler-icon` | `icon` — `'false'` hides the icon; any other string replaces the default 👁 |
 
-> `onReveal` and `fetchOptions` cannot be set via HTML attributes — use `createSpoiler()` or the React `<Spoiler>` component for callbacks and custom fetch configuration.
+> `onReveal`, `onError`, and `fetchOptions` cannot be set via HTML attributes — use `createSpoiler()` or the React `<Spoiler>` component for callbacks and custom fetch configuration.
 
 ---
 
@@ -391,12 +457,15 @@ Accepts the same options as `createSpoiler` as props, plus `children` in place o
 | `fetchOptions` | `RequestInit` | `{}` |
 | `responseType` | `'text' \| 'html'` | `'text'` |
 | `encoded` | `boolean` | `false` |
-| `icon` | `string \| false \| null` | Override the pill icon. String replaces the default 👁; `false`/`null` hides it. Default: CSS `--spoiler-icon`. |
+| `icon` | `string \| false \| null` | CSS `--spoiler-icon` (👁 by default) |
 | `showPill` | `boolean` | `true` |
 | `loadingLabel` | `string` | `'Loading…'` |
 | `errorLabel` | `string` | `'Failed — retry?'` |
-| `renderPill` | `(ctx: { state, label }) => ReactNode` | Render prop for full pill customisation. Rendered inside `.spoiler-ui__pill`. |
-| `onReveal` | `(content?: string) => void` | In fetch/encoded modes, receives the content string. In plain mode, called with no arguments (unlike vanilla JS which passes `inner.textContent`). |
+| `renderPill` | `(ctx: { state, label }) => ReactNode` | Render prop for full pill customisation. |
+| `onReveal` | `(content?: string) => void` | Called after successful reveal. |
+| `onError` | `(err: Error) => void` | Called when a fetch or decode fails. |
+| `style` | `CSSProperties & { [key: \`--${string}\`]: string }` | Inline styles merged onto root. Use to override CSS variables per instance. |
+| `ref` | `RefObject<HTMLSpanElement>` | Forwarded to the root `<span>` via `forwardRef`. |
 
 ---
 
@@ -437,18 +506,18 @@ import 'spoiler-ui/style';
   --spoiler-radius: 6px;          /* corner radius on overlay */
   --spoiler-error-bg: #c0392b;    /* pill background on error */
   --spoiler-icon: '🔒';           /* icon shown before pill text */
-  --spoiler-pill-padding: 1px 8px;     /* pill padding */
-  --spoiler-pill-font-size: 0.72em;    /* pill text size */
-  --spoiler-pill-font-weight: 600;     /* pill text weight */
+  --spoiler-pill-padding: 1px 8px;
+  --spoiler-pill-font-size: 0.72em;
+  --spoiler-pill-font-weight: 600;
   --spoiler-pill-letter-spacing: 0.02em;
   --spoiler-pill-gap: 4px;             /* gap between icon and label */
   --spoiler-pill-radius: 100px;        /* pill border radius */
-  --spoiler-shimmer-color: rgba(255,255,255,0.5); /* shimmer highlight colour */
-  --spoiler-shimmer-duration: 2.4s;               /* shimmer animation speed */
+  --spoiler-shimmer-color: rgba(255,255,255,0.5);
+  --spoiler-shimmer-duration: 2.4s;
 }
 ```
 
-Dark mode is **not** applied automatically — override the variables in your own stylesheet so they don't conflict with your app's theming:
+Dark mode is **not** applied automatically — override the variables in your own stylesheet:
 
 ```css
 @media (prefers-color-scheme: dark) {
@@ -460,13 +529,12 @@ Dark mode is **not** applied automatically — override the variables in your ow
   }
 }
 ```
+
 Animations are disabled automatically via `@media (prefers-reduced-motion: reduce)`.
 
 ### Custom overlay animation
 
-The overlay is `.spoiler-ui__overlay`. Target it directly to replace or extend the built-in shimmer with any animation you like — canvas-style particle effects, gradients, noise, etc.
-
-To disable the shimmer first, set `--spoiler-shimmer-color` to `transparent`. Then add your own animation on `::before` or `::after` (both pseudo-elements are free for you to use):
+The overlay is `.spoiler-ui__overlay`. Target it directly to replace or extend the built-in shimmer:
 
 ```css
 /* Disable default shimmer */
@@ -480,7 +548,6 @@ To disable the shimmer first, set `--spoiler-shimmer-color` to `transparent`. Th
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  /* example: animated noise/grain */
   background-image: url('noise.png');
   animation: my-particles 3s linear infinite;
 }
