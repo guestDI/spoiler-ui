@@ -18,7 +18,10 @@
       "import": "./react.jsx",
       "types": "./react.d.ts"
     },
-    "./style": "./spoiler.css"
+    "./style": {
+      "import": "./spoiler.css",
+      "types": "./style.d.ts"
+    }
   },
   "files": [
     "spoiler.js",
